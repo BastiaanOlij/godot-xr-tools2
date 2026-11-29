@@ -163,7 +163,7 @@ func _update_material():
 
 
 func _set_shader_parameters():
-	if display_viewport:
+	if display_viewport and _material != null:
 		_material.set_shader_parameter("albedo_texture", display_viewport.get_texture())
 
 		_viewport_size = display_viewport.size
@@ -173,7 +173,7 @@ func _set_shader_parameters():
 		else:
 			_material.set_shader_parameter("uv_offset", Vector2(display_subrect.position) / Vector2(_viewport_size))
 			_material.set_shader_parameter("uv_scale", Vector2(display_subrect.size) / Vector2(_viewport_size))
-	else:
+	elif _material != null:
 		_material.set_shader_parameter("albedo_texture", null)
 
 
