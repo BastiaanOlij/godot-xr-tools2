@@ -313,7 +313,9 @@ func _physics_process(delta) -> void:
 		var exclude : Array[RID] = [ _character_body.get_rid() ]
 		var exceptions : Array[PhysicsBody3D] = _character_body.get_collision_exceptions()
 		for exception in exceptions:
-			exclude.push_back(exception.get_rid())
+			# Null if the other body was freed before its exception was removed.
+			if exception:
+				exclude.push_back(exception.get_rid())
 
 		var t : Transform3D = Transform3D()
 		t.origin = _character_body.global_transform * Vector3(0.0, _xr_camera.position.y + _height_adjust, 0.0)

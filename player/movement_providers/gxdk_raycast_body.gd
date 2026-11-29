@@ -236,7 +236,9 @@ func _process_locomotion(delta : float) -> void:
 
 	var exclude : Array[RID] = [ rid ]
 	for exception in _character_body.get_collision_exceptions():
-		exclude.push_back(exception.get_rid())
+		# Null if the other body was freed before its exception was removed.
+		if exception:
+			exclude.push_back(exception.get_rid())
 
 	var query : PhysicsRayQueryParameters3D = PhysicsRayQueryParameters3D.new()
 	query.collision_mask = _character_body.collision_mask
