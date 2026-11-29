@@ -104,7 +104,9 @@ static func check_body_collision(physics_body: PhysicsBody3D, at: Transform3D) -
 
 	var exclude: Array[RID] = [ body_rid ]
 	for exception in physics_body.get_collision_exceptions():
-		exclude.push_back(exception.get_rid())
+		# Null if the other body was freed before its exception was removed.
+		if exception:
+			exclude.push_back(exception.get_rid())
 
 	query.collision_mask = physics_body.collision_mask
 	query.exclude = exclude
@@ -247,6 +249,8 @@ class CollisionExceptionPair:
 	var inferred: bool
 	var delay: float
 	var registered: bool
+	var rid_a: RID
+	var rid_b: RID
 
 static var _collision_exception_pairs: Array[CollisionExceptionPair]
 static var _collision_check_timer: Timer
@@ -280,7 +284,11 @@ static func _find_collision_exception_pair(bodyA: PhysicsBody3D, bodyB: PhysicsB
 		cep.inferred = false
 		cep.delay = DEFAULT_DELAY
 		cep.registered = false
+		cep.rid_a = bodyA.get_rid()
+		cep.rid_b = bodyB.get_rid()
 		_collision_exception_pairs.push_back(cep)
+		_watch_body(bodyA)
+		_watch_body(bodyB)
 		return cep
 	else:
 		return null
@@ -294,7 +302,8 @@ static func _on_collision_check_timer():
 	for cep in pairs:
 		if not is_instance_valid(cep.bodyA) or not is_instance_valid(cep.bodyB):
 			# No longer valid, probably because our scene was unloaded.
-			# Collision exceptions are no longer active so just erase.
+			# Remove the exception from the body that is still alive and erase.
+			_remove_freed_collision_exception(cep)
 			_collision_exception_pairs.erase(cep)
 		elif cep.count == 0 and not cep.inferred:
 			if cep.delay > 0.0:
@@ -401,6 +410,53 @@ static func remove_collision_exception(bodyA: PhysicsBody3D, bodyB: PhysicsBody3
 
 		# Note: Once this hits 0, it will be freed in our timer when
 		# we no longer collide.
+
+
+# Connect to a body so we can remove its collision exceptions when it is freed.
+static func _watch_body(body: PhysicsBody3D) -> void:
+	var callable: Callable = _on_watched_body_tree_exiting.bind(body)
+	if not body.tree_exiting.is_connected(callable):
+		body.tree_exiting.connect(callable)
+
+
+# A body with collision exceptions leaves the tree. If it is being freed,
+# the physics server would keep its RID in the exception list of the other body,
+# and get_collision_exceptions() would return null for it (and log an error).
+static func _on_watched_body_tree_exiting(body: PhysicsBody3D) -> void:
+	if body.is_queued_for_deletion():
+		var removed: bool = false
+		for cep in _collision_exception_pairs.duplicate():
+			if cep.bodyA == body or cep.bodyB == body:
+				if cep.registered and is_instance_valid(cep.bodyA) and is_instance_valid(cep.bodyB):
+					cep.bodyA.remove_collision_exception_with(cep.bodyB)
+					cep.bodyB.remove_collision_exception_with(cep.bodyA)
+				_collision_exception_pairs.erase(cep)
+				removed = true
+
+		if removed:
+			_update_inferred_collision_exceptions()
+	else:
+		# Freed directly or just removed from the tree, check once it is gone.
+		_remove_freed_collision_exceptions.call_deferred()
+
+
+# Remove the collision exceptions of pairs in which a body was freed.
+static func _remove_freed_collision_exceptions() -> void:
+	for cep in _collision_exception_pairs.duplicate():
+		if not is_instance_valid(cep.bodyA) or not is_instance_valid(cep.bodyB):
+			_remove_freed_collision_exception(cep)
+			_collision_exception_pairs.erase(cep)
+
+
+# Remove the exception from the body of this pair that is still alive, by RID.
+static func _remove_freed_collision_exception(cep: CollisionExceptionPair) -> void:
+	if not cep.registered:
+		return
+
+	if is_instance_valid(cep.bodyA):
+		PhysicsServer3D.body_remove_collision_exception(cep.rid_a, cep.rid_b)
+	if is_instance_valid(cep.bodyB):
+		PhysicsServer3D.body_remove_collision_exception(cep.rid_b, cep.rid_a)
 
 
 # Make sure we have additional collisions for chained objects.
