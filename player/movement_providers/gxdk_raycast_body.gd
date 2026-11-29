@@ -251,7 +251,9 @@ func _process_locomotion(delta : float) -> void:
 		# Note: in this setup our move_and_slide won't understand whether we are on the floor or not.
 		# We thus need to mimic the behaviour normally handled by CharacterBody3D
 
-		var collision_object : CollisionObject3D = collision.collider
+		# Untyped on purpose: the collider can be a CSGShape3D (use_collision),
+		# which is not a CollisionObject3D.
+		var collision_object = collision.collider
 		collision_height = (character_transform_inverse * collision.position).y
 		var collision_normal : Vector3 = character_transform_inverse.basis * collision.normal
 		if collision_height < 0.0:
